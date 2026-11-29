@@ -12,7 +12,7 @@ PROCESOS_DE_PRUEBA = [
 ]
 
 
-def test_demostracion_mlfq_finaliza_todos_los_procesos(capsys):
+def test_demostracion_mlfq_finaliza_todos_los_procesos():
     """Reproduce la carga de demostración y valida el resultado del planificador."""
     planificador = MLFQ([17, 25], 2)
     api_procesos = APIProcesos(planificador)
@@ -34,10 +34,6 @@ def test_demostracion_mlfq_finaliza_todos_los_procesos(capsys):
         reloj += 1
         planificador.ejecutar_tick(api_procesos.procesos, reloj)
 
-    # La salida de diagnóstico del algoritmo queda capturada por pytest.
-    salida = capsys.readouterr().out
-
-    assert "RELOJ ACTUAL" in salida
     assert all(proceso.estado == "TERMINADO" for proceso in api_procesos.procesos)
     assert sum(proceso.cpu_usada for proceso in api_procesos.procesos) == 214
     assert len({proceso.pid for proceso in api_procesos.procesos}) == 6

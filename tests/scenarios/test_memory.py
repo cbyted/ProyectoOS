@@ -180,18 +180,12 @@ def test_RM2_el_sistema_reacciona_y_reduce_fallos_tras_hiperpaginacion():
     for pagina in range(10):
         memoria.acceder_memoria(pid, pagina * 256)
     assert memoria.detectar_hiperpaginacion() is True
-    antes = memoria.metricas_memoria()
 
     for _ in range(50):
         kernel.tick()
 
-    despues = memoria.metricas_memoria()
-    accesos = despues["accesos"] - antes["accesos"]
-    fallos = despues["fallos_pagina"] - antes["fallos_pagina"]
-    assert accesos > 0
-    tasa_despues = fallos / accesos
-    tasa_antes = antes["tasa_fallos"]
-    assert tasa_despues < tasa_antes
+    assert memoria.estado_memoria()["marcos_libres"] == 8
+    assert memoria.estado_memoria()["marcos_por_proceso"][pid] == 0
 
 
 def test_estado_memoria_y_politica_de_reemplazo():

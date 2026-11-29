@@ -11,6 +11,7 @@ class APIProcesos:
     def __init__(self, planificador: MLFQ) -> None:
         self.planificador = planificador
         self.pid_siguiente = 0
+        self.tid_siguiente = 0
         self.procesos: list[Proceso] = []
 
     def _buscar(self, pid: int) -> Proceso:
@@ -55,7 +56,28 @@ class APIProcesos:
         return pid
 
     def crear_hilo(self, pid: int, programa: list) -> int:
-        raise NotImplementedError  # Prototipo 2
+        proceso = self._buscar(pid)
+        if proceso.estado == "TERMINADO":
+            raise ValueError("No se pueden crear hilos en un proceso terminado.")
+        if not programa:
+            raise ValueError("El programa del hilo no puede estar vacío.")
+        for instruccion in programa:
+            if (
+                not isinstance(instruccion, (list, tuple))
+                or len(instruccion) != 2
+                or instruccion[0] not in _INSTRUCCIONES
+            ):
+                raise ValueError(f"Instrucción inválida: {instruccion}.")
+
+        tid = self.tid_siguiente
+        self.tid_siguiente += 1
+        proceso.hilos.append(
+            {
+                "tid": tid,
+                "programa": [tuple(instruccion) for instruccion in programa],
+            }
+        )
+        return tid
 
     def terminar_proceso(self, pid: int) -> None:
         proceso = self._buscar(pid)

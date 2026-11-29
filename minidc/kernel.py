@@ -51,6 +51,7 @@ class Kernel:
         self.llegadas = []
         self._siguiente_llegada = 0
         self._suspendidos = {}
+        self.MIN_SUSPENSION = 30
         MIN_SUSPENSION = 30
 
     def iniciar_sistema(self, config: dict) -> None:
@@ -144,7 +145,7 @@ class Kernel:
             for p in self.api_procesos.procesos
             if p.estado not in ("NUEVO", "TERMINADO") and not p.suspendido
         ]
-        if len(activos) < 2:
+        if not activos:
             return
         fallos = memoria.fallos_recientes()
         for proceso in sorted(activos, key=lambda p: -fallos.get(p.pid, 0)):

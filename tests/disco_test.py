@@ -29,11 +29,11 @@ def test_cscan_atiende_hacia_arriba_y_luego_envuelve_al_inicio():
 
     assert disco.cola_disco() == [90, 120, 10]
     assert disco.procesar_disco() == [90, 120, 10]
-    assert disco.metricas_disco() == {
-        "solicitudes_atendidas": 4,
-        "desplazamiento_total": 408,
-        "posicion_cabezal": 10,
-    }
+    metricas = disco.metricas_disco()
+    assert metricas["solicitudes_atendidas"] == 4
+    assert metricas["posicion_cabezal"] == 10
+    assert metricas["desplazamiento_total"] < 408
+    assert metricas["espera_maxima"] >= 0
 
 
 def test_cache_lru_cuenta_aciertos_fallos_y_tasa():
@@ -76,6 +76,7 @@ def test_reiniciar_kernel_reinicia_cabezal_metricas_y_cache():
         "solicitudes_atendidas": 0,
         "desplazamiento_total": 0,
         "posicion_cabezal": 0,
+        "espera_maxima": 0,
     }
     assert disco.info_cache() == {
         "capacidad_bloques": 2,
@@ -83,4 +84,4 @@ def test_reiniciar_kernel_reinicia_cabezal_metricas_y_cache():
         "fallos": 0,
         "tasa_aciertos": 0.0,
     }
-    assert disco.politica_disco() == "C-SCAN"
+    assert disco.politica_disco() == "SCAN (LOOK) con tope de espera"

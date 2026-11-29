@@ -55,7 +55,10 @@ class APIMemoria:
         if memoria_bytes <= 0:
             raise ValueError("memoria_bytes debe ser mayor que cero")
         if pid in self.tabla_espacio_direcciones:
-            raise ValueError(f"El PID {pid} ya tiene memoria registrada")
+            # Crear proceso ya registra memoria. Algunas integraciones también
+            # llaman al módulo explícitamente; repetir el registro es idempotente.
+            self.cuota_marcos[pid] = max(0, cuota_marcos)
+            return
 
         self.tabla_espacio_direcciones[pid] = EspacioDirecciones(
             pid=pid,

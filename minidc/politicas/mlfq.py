@@ -139,6 +139,27 @@ class MLFQ:
                 return True
         return False
 
+    def bloquear_externo(self, proceso: Proceso, motivo: str) -> bool:
+        """Bloquea un proceso por una espera solicitada fuera del planificador."""
+        if proceso.estado in ("BLOQUEADO", "TERMINADO"):
+            return proceso.estado == "BLOQUEADO"
+
+        for cpu, actual in enumerate(self.proceso_actual):
+            if actual is proceso:
+                self._bloquear(cpu, proceso, motivo)
+                return True
+
+        for cola in self.colas:
+            if proceso in cola:
+                cola.remove(proceso)
+                break
+
+        proceso.cambiar_estado("BLOQUEADO")
+        proceso.motivo_bloqueo = motivo
+        proceso.bloqueado_hasta = None
+        self.bloqueados.append(proceso)
+        return True
+
     def _despertar_por_tiempo(self, reloj):
         for proceso in list(self.bloqueados):
             if proceso.bloqueado_hasta is not None and reloj >= proceso.bloqueado_hasta:
@@ -247,7 +268,10 @@ class MLFQ:
 
                 elif tipo in ("WAIT", "SIGNAL"):
                     if hook and hook(proceso, valor) is False:
-                        self._bloquear(cpu, proceso, "SEMAFORO")
+                        # El hook puede bloquear directamente al invocarlo desde la API
+                        # pública; evita añadir el mismo proceso dos veces.
+                        if proceso.estado != "BLOQUEADO":
+                            self._bloquear(cpu, proceso, "SEMAFORO")
                         return False
         except ErrorSistema:
             # Acceso inválido: Matar proceso

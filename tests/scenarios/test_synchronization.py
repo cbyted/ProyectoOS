@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 
 from minidc import kernel, procesos, sincronizacion
-from minidc.errores import ErrorSincronizacion
-
+from minidc.errores import ErrorNoExiste, ErrorSincronizacion
 
 NOMBRES_REQUERIDOS = {
     "crear_semaforo",
@@ -107,3 +106,39 @@ def test_RS2_despues_de_resolver_no_quedan_interbloqueos():
     sincronizacion.mutex_lock("A", p1)
     sincronizacion.resolver_interbloqueo()
     assert sincronizacion.detectar_interbloqueo() == []
+
+
+def test_escenario_inicializa_semaforos_y_wait_signal_desde_programas(cargar_escenario):
+    cargar_escenario(
+        semaforos={"recurso": 0},
+    )
+    assert sincronizacion.estado_semaforo("recurso")["valor"] == 0
+
+    pid = procesos.crear_proceso("espera", "u", [["WAIT", "recurso"], ["CPU", 1]])
+    kernel.tick()
+    assert procesos.estado_proceso(pid) == "BLOQUEADO"
+
+    # La instrucción SIGNAL de otro proceso entrega el permiso al bloqueado.
+    procesos.crear_proceso(
+        "libera",
+        "u",
+        [["SIGNAL", "recurso"], ["CPU", 1]],
+    )
+    kernel.tick()
+    assert procesos.estado_proceso(pid) in {"LISTO", "EJECUTANDO", "TERMINADO"}
+    for _ in range(5):
+        if procesos.estado_proceso(pid) == "TERMINADO":
+            break
+        kernel.tick()
+    assert procesos.estado_proceso(pid) == "TERMINADO"
+
+
+def test_reiniciar_kernel_elimina_semaforos_y_mutex_previos(sistema_limpio):
+    sincronizacion.crear_semaforo("s", 1)
+    sincronizacion.crear_mutex("m")
+    kernel.iniciar_sistema(sistema_limpio)
+
+    with pytest.raises(ErrorNoExiste):
+        sincronizacion.estado_semaforo("s")
+    with pytest.raises(ErrorNoExiste):
+        sincronizacion.mutex_lock("m", 0)

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from . import archivos, consola, disco, memoria, procesos
+from . import archivos, consola, disco, memoria, procesos, sincronizacion
 
 
 _CLAVES_CONFIG = (
@@ -80,6 +80,7 @@ class Kernel:
             self.cache_bloques,
         )
         archivos._configurar(self.bloques_disco, self.tam_bloque)
+        sincronizacion._reiniciar()
         consola._reiniciar_estado()
         self.api_procesos = procesos._configurar(self.num_cpus, lambda: self.reloj)
 
@@ -174,8 +175,19 @@ class Kernel:
         catalogo = escenario.get("catalogo", {})
         llegadas = escenario.get("llegadas", [])
         usuarios = escenario.get("usuarios", [])
+        semaforos = escenario.get("semaforos", {})
         if not isinstance(catalogo, dict) or not isinstance(llegadas, list):
             raise TypeError("'catalogo' debe ser un objeto y 'llegadas' una lista.")
+        if not isinstance(semaforos, dict):
+            raise TypeError("'semaforos' debe ser un objeto JSON.")
+        for nombre, valor in semaforos.items():
+            if not isinstance(nombre, str) or not nombre.strip():
+                raise ValueError("Cada semáforo debe tener un nombre no vacío.")
+            if isinstance(valor, bool) or not isinstance(valor, int) or valor < 0:
+                raise ValueError(
+                    f"El valor inicial del semáforo '{nombre}' debe ser "
+                    "un entero no negativo."
+                )
         if not isinstance(usuarios, list) or any(
             not isinstance(nombre, str) or not nombre.strip() for nombre in usuarios
         ):
@@ -236,6 +248,8 @@ class Kernel:
 
         self.iniciar_sistema(config)
         self.catalogo = catalogo_validado
+        for nombre, valor in semaforos.items():
+            sincronizacion.crear_semaforo(nombre, valor)
         for nombre_usuario in dict.fromkeys(usuarios_escenario):
             if nombre_usuario != "admin":
                 archivos.crear_usuario(nombre_usuario)

@@ -1,7 +1,7 @@
 from .entidades.proceso import Proceso
 from .errores import ErrorNoExiste
 from .politicas.mlfq import MLFQ
-from . import disco, memoria
+from . import disco, memoria, sincronizacion
 
 
 _INSTRUCCIONES = {"CPU", "ES", "MEM", "WAIT", "SIGNAL"}
@@ -108,9 +108,18 @@ def _hook_mem(proceso, direccion) -> bool:
     return memoria.acceder_memoria(proceso.pid, direccion)["fallo_pagina"]
 
 
+def _hook_wait(proceso, nombre) -> bool:
+    return sincronizacion.semaforo_wait(nombre, proceso.pid)
+
+
+def _hook_signal(proceso, nombre) -> None:
+    sincronizacion.semaforo_signal(nombre, proceso.pid)
+
+
 def _hook_liberar(proceso):
     memoria.liberar_memoria(proceso.pid)
     disco._cancelar_pid(proceso.pid)
+    sincronizacion.liberar_recursos(proceso.pid)
 
 
 def _reloj_cero() -> int:
@@ -126,7 +135,13 @@ def _configurar(num_cpus: int, reloj_actual=None) -> APIProcesos:
     _reloj_actual = reloj_actual or _reloj_cero
     planificador = MLFQ([4, 8], num_cpus)
     planificador.hooks.update(
-        {"ES": _hook_es, "MEM": _hook_mem, "LIBERAR": _hook_liberar}
+        {
+            "ES": _hook_es,
+            "MEM": _hook_mem,
+            "WAIT": _hook_wait,
+            "SIGNAL": _hook_signal,
+            "LIBERAR": _hook_liberar,
+        }
     )
     _api = APIProcesos(planificador)
     return _api
@@ -154,6 +169,10 @@ def crear_hilo(pid: int, programa: list) -> int:
 
 def terminar_proceso(pid: int) -> None:
     _api.terminar_proceso(pid)
+
+
+def desbloquear(pid: int) -> bool:
+    return _api.desbloquear(pid)
 
 
 def estado_proceso(pid: int) -> str:

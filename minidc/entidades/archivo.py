@@ -18,7 +18,7 @@ class NodoArchivo:
 
 @dataclass(frozen=True)
 class UsuarioSistema:
-    """Información para permisos Unix."""
+    """Información inmutable de un usuario para los permisos Unix."""
 
     nombre: str
     grupo: str

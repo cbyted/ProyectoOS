@@ -9,6 +9,7 @@ class EstadoSesion:
     """Almacena el directorio actual y el historial de cada usuario."""
 
     def __init__(self) -> None:
+        """Inicia la sesión en la raíz y con el historial vacío."""
 
         # Directorio inicial del usuario.
         self.cwd: str = "/"
@@ -21,6 +22,8 @@ class Consola:
     """Intérprete de comandos que delega las operaciones a cada subsistema."""
 
     def __init__(self) -> None:
+        """Crea el mapa de comandos y el registro de sesiones por usuario."""
+
         self._sesiones: dict[str, EstadoSesion] = {}
 
         # Mapeo de comandos por nombre
@@ -59,7 +62,7 @@ class Consola:
 
     @staticmethod
     def _tokenizar(linea: str) -> list[str]:
-        """Tokeniza comillas y operadores de redirección sin perder espacios."""
+        """Divide una línea respetando comillas y operadores de redirección."""
 
         lexer = shlex.shlex(linea, posix=True, punctuation_chars="<>")
         lexer.whitespace_split = True
@@ -69,6 +72,7 @@ class Consola:
 
     @staticmethod
     def _ruta_absoluta(ruta: str, cwd: str) -> str:
+        """Convierte una ruta relativa en absoluta y normaliza sus componentes."""
 
         if not isinstance(ruta, str) or not ruta:
             raise ValueError("La ruta no puede estar vacía.")
@@ -78,7 +82,7 @@ class Consola:
         )
 
     def ejecutar(self, linea: str, usuario: str = "admin") -> str:
-        """Ejecuta un comando y convierte errores del sistema en texto."""
+        """Ejecuta un comando y convierte los errores esperados en texto."""
 
         if not isinstance(linea, str):
             return "Error: el comando debe ser una cadena de texto."
@@ -119,7 +123,7 @@ class Consola:
     # ------------------------------------------------------------------
 
     def _cmd_ps(self, args: list[str], usuario: str) -> str:
-        """Lista los procesos registrados en el subsistema de procesos."""
+        """Lista los procesos registrados en una tabla de texto."""
 
         if args:
             raise ValueError("Uso: ps")
@@ -137,7 +141,7 @@ class Consola:
         return "\n".join(lineas)
 
     def _cmd_run(self, args: list[str], usuario: str) -> str:
-        """Crea un proceso a partir de una definición del escenario cargado."""
+        """Crea un proceso a partir de una definición del catálogo cargado."""
 
         if len(args) != 1:
             raise ValueError("Uso: run NOMBRE (ejemplo: run web)")
@@ -238,11 +242,15 @@ class Consola:
     # ------------------------------------------------------------------
 
     def _cmd_pwd(self, args: list[str], usuario: str) -> str:
+        """Devuelve el directorio actual de la sesión."""
+
         if args:
             raise ValueError("Uso: pwd")
         return self._obtener_sesion(usuario).cwd
 
     def _cmd_cd(self, args: list[str], usuario: str) -> str:
+        """Cambia el directorio actual tras validar el acceso."""
+
         if len(args) > 1:
             raise ValueError("Uso: cd [DIRECTORIO]")
         sesion = self._obtener_sesion(usuario)
@@ -251,6 +259,8 @@ class Consola:
         return ""
 
     def _cmd_ls(self, args: list[str], usuario: str) -> str:
+        """Lista un directorio o muestra la información de una ruta."""
+
         sesion = self._obtener_sesion(usuario)
         detallado = False
         if args and args[0] == "-l":
@@ -283,6 +293,8 @@ class Consola:
         return "\n".join(lineas)
 
     def _cmd_mkdir(self, args: list[str], usuario: str) -> str:
+        """Crea un directorio en la ruta indicada."""
+
         if len(args) != 1:
             raise ValueError("Uso: mkdir DIRECTORIO")
         sesion = self._obtener_sesion(usuario)
@@ -291,6 +303,8 @@ class Consola:
         return f"Directorio creado: {ruta}"
 
     def _cmd_touch(self, args: list[str], usuario: str) -> str:
+        """Crea un archivo vacío o valida el acceso a uno existente."""
+
         if len(args) != 1:
             raise ValueError("Uso: touch ARCHIVO")
         sesion = self._obtener_sesion(usuario)
@@ -299,6 +313,8 @@ class Consola:
         return f"Archivo preparado: {ruta}"
 
     def _cmd_cat(self, args: list[str], usuario: str) -> str:
+        """Devuelve el contenido de un archivo regular."""
+
         if len(args) != 1:
             raise ValueError("Uso: cat ARCHIVO")
         sesion = self._obtener_sesion(usuario)
@@ -306,6 +322,8 @@ class Consola:
         return archivos.fs_leer(ruta, usuario)
 
     def _cmd_echo(self, args: list[str], usuario: str) -> str:
+        """Imprime texto o lo escribe/anexa en un archivo con ``>`` o ``>>``."""
+
         if not args:
             raise ValueError('Uso: echo "TEXTO" [> ARCHIVO | >> ARCHIVO]')
 
@@ -336,6 +354,8 @@ class Consola:
         return f"{bytes_escritos} bytes {accion} en {ruta}."
 
     def _cmd_rm(self, args: list[str], usuario: str) -> str:
+        """Elimina un archivo o un directorio, opcionalmente de forma recursiva."""
+
         recursivo = False
         if args and args[0] == "-r":
             recursivo = True
@@ -348,6 +368,8 @@ class Consola:
         return f"Eliminado: {ruta}"
 
     def _cmd_chmod(self, args: list[str], usuario: str) -> str:
+        """Cambia el modo octal de una ruta existente."""
+
         if len(args) != 2:
             raise ValueError("Uso: chmod MODO_OCTAL RUTA")
         modo, ruta_argumento = args
@@ -357,6 +379,8 @@ class Consola:
         return f"Permisos de {ruta} establecidos en {modo}."
 
     def _cmd_ln(self, args: list[str], usuario: str) -> str:
+        """Crea un enlace simbólico mediante ``ln -s``."""
+
         if len(args) != 3 or args[0] != "-s":
             raise ValueError("Uso: ln -s DESTINO ENLACE")
         sesion = self._obtener_sesion(usuario)
@@ -365,6 +389,8 @@ class Consola:
         return f"Enlace simbólico creado: {ruta_enlace} -> {args[1]}"
 
     def _cmd_tree(self, args: list[str], usuario: str) -> str:
+        """Muestra recursivamente el árbol de un directorio."""
+
         if len(args) > 1:
             raise ValueError("Uso: tree [RUTA]")
         sesion = self._obtener_sesion(usuario)
@@ -374,6 +400,8 @@ class Consola:
         lineas = [raiz_mostrada]
 
         def recorrer(ruta_actual: str, prefijo: str) -> None:
+            """Añade al resultado los hijos de ``ruta_actual`` y sus subárboles."""
+
             nombres = archivos.fs_listar(ruta_actual, usuario)
             for indice, nombre in enumerate(nombres):
                 ultimo = indice == len(nombres) - 1
@@ -392,6 +420,8 @@ class Consola:
     # ------------------------------------------------------------------
 
     def _cmd_free(self, args: list[str], usuario: str) -> str:
+        """Muestra el uso de los marcos de memoria física."""
+
         if args:
             raise ValueError("Uso: free")
         estado = memoria.estado_memoria()
@@ -404,6 +434,8 @@ class Consola:
         )
 
     def _cmd_df(self, args: list[str], usuario: str) -> str:
+        """Muestra la ocupación de bloques del sistema de archivos."""
+
         if args:
             raise ValueError("Uso: df")
         estado = archivos.fs_estado_disco()
@@ -417,21 +449,25 @@ class Consola:
         )
 
     def _cmd_whoami(self, args: list[str], usuario: str) -> str:
+        """Devuelve el usuario de la sesión."""
+
         if args:
             raise ValueError("Uso: whoami")
         return usuario
 
 
-# Instancia y funciones auxiliares publicas.
+# Instancia y funciones auxiliares públicas.
 _consola = Consola()
 
 
 def _reiniciar_estado() -> None:
+    """Elimina las sesiones e historiales; lo usa el reinicio del kernel."""
+
     _consola._sesiones.clear()
 
 
 def ejecutar_comando(linea: str, usuario: str = "admin") -> str:
-    """Ejecuta comandos del sistema."""
+    """Ejecuta un comando en la consola global."""
 
     return _consola.ejecutar(linea, usuario)
 

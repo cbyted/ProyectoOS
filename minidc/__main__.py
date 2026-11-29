@@ -1,12 +1,13 @@
 #!/usr/bin/env python
-"""Punto de entrada interactivo: ejecutar con ``python -m minidc``."""
 
 import argparse
 from pathlib import Path
 
 from . import consola, kernel
+from .errores import ErrorSistema
 
 
+# Escenario cargado cuando no se indica --escenario.
 _RUTA_ESCENARIO_DEMO = (
     Path(__file__).resolve().parent.parent / "examples" / "escenario_demo.json"
 )
@@ -15,21 +16,25 @@ _AYUDA = """Comandos disponibles
 
 Archivos:
   pwd | cd [RUTA] | ls [-l] [RUTA] | mkdir RUTA | touch ARCHIVO
-  cat ARCHIVO | echo "texto" > ARCHIVO | echo "texto" >> ARCHIVO
-  rm RUTA | rm -r RUTA | chmod MODO RUTA | ln -s DESTINO ENLACE | tree [RUTA]
+  cat ARCHIVO | echo TEXTO [> ARCHIVO | >> ARCHIVO]
+  rm [-r] RUTA | chmod MODO_OCTAL RUTA | ln -s DESTINO ENLACE | tree [RUTA]
 
-Procesos y recursos:
-  ps | run NOMBRE | kill PID | top | tick N
+Procesos:
+  ps | run NOMBRE | kill PID | tick N | top
+
+Recursos:
   free | df | whoami
 
 Sesión:
   help | exit | quit
 
-En el escenario de demostración están disponibles: web, analitica y respaldo.
+El escenario cargado determina los programas disponibles para 'run'.
 """
 
 
 def _argumentos(argv: list[str] | None = None) -> argparse.Namespace:
+    """Procesa los argumentos de la línea de comandos."""
+
     parser = argparse.ArgumentParser(
         prog="python -m minidc",
         description="Inicia la consola interactiva del sistema simulado NimbusDC.",
@@ -48,12 +53,14 @@ def _argumentos(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Carga un escenario y ejecuta la consola interactiva hasta la salida."""
+
     argumentos = _argumentos(argv)
     ruta_escenario = argumentos.escenario or _RUTA_ESCENARIO_DEMO
 
     try:
         kernel.cargar_escenario(str(ruta_escenario))
-    except (OSError, ValueError) as error:
+    except (OSError, TypeError, ValueError, ErrorSistema) as error:
         print(f"No se pudo iniciar NimbusDC: {error}")
         return 1
 

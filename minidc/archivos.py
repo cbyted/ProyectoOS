@@ -14,6 +14,8 @@ class SistemaArchivos:
     """Administra el árbol, los usuarios, permisos y bloques del sistema."""
 
     def __init__(self) -> None:
+        """Crea el sistema con valores iniciales y lo formatea."""
+
         self.tam_bloque = 512
         self.asignador = AsignacionIndexada(200)
         self.usuarios: dict[str, UsuarioSistema] = {}
@@ -21,6 +23,8 @@ class SistemaArchivos:
         self.formatear_disco()
 
     def configurar(self, bloques_totales: int, tam_bloque: int) -> None:
+        """Configura el tamaño de bloque y reinicia el almacenamiento."""
+
         if (
             isinstance(tam_bloque, bool)
             or not isinstance(tam_bloque, int)
@@ -33,11 +37,14 @@ class SistemaArchivos:
 
     def formatear_disco(self) -> None:
         """Reinicia el árbol y crea el usuario administrador y la raíz."""
+
         self.usuarios = {"admin": UsuarioSistema("admin", "admin")}
         self.raiz = NodoArchivo("/", "directorio", "admin", "admin", "755")
         self.asignador.reiniciar(self.asignador.bloques_totales)
 
     def crear_usuario(self, nombre: str, grupo: str = "usuarios") -> None:
+        """Registra un usuario para las comprobaciones de permisos."""
+
         if not isinstance(nombre, str) or not nombre.strip():
             raise ValueError("El nombre del usuario no puede estar vacío.")
         if not isinstance(grupo, str) or not grupo.strip():
@@ -50,12 +57,17 @@ class SistemaArchivos:
         self.usuarios[nombre] = UsuarioSistema(nombre, grupo)
 
     def _usuario(self, nombre: str) -> UsuarioSistema:
+        """Obtiene un usuario registrado."""
+
         if not isinstance(nombre, str) or nombre not in self.usuarios:
             raise ErrorNoExiste(f"el usuario '{nombre}' no existe.")
+
         return self.usuarios[nombre]
 
     @staticmethod
     def _normalizar_ruta(ruta: str, base: str = "/") -> str:
+        """Resuelve ``.``, ``..`` y barras para obtener una ruta absoluta."""
+
         if not isinstance(ruta, str) or not ruta.strip():
             raise ValueError("La ruta debe ser una cadena no vacía.")
 
@@ -78,15 +90,21 @@ class SistemaArchivos:
 
     @staticmethod
     def _componentes(ruta: str) -> list[str]:
+        """Divide una ruta absoluta en componentes no vacíos."""
+
         return [parte for parte in ruta.split("/") if parte]
 
     @staticmethod
     def _validar_nombre(nombre: str) -> None:
+        """Comprueba que un componente sea un nombre de archivo válido."""
+
         if not nombre or nombre in (".", "..") or "/" in nombre or "\x00" in nombre:
             raise ValueError("El nombre de archivo o directorio no es válido.")
 
     @staticmethod
     def _permisos_numericos(nodo: NodoArchivo, usuario: UsuarioSistema) -> int:
+        """Devuelve el dígito octal aplicable al usuario (propietario, grupo u otros)."""
+
         if usuario.nombre == "admin":
             return 7
         if usuario.nombre == nodo.propietario:
@@ -103,6 +121,8 @@ class SistemaArchivos:
         usuario: UsuarioSistema,
         requerido: str,
     ) -> None:
+        """Verifica los permisos ``r``, ``w`` o ``x`` indicados sobre un nodo."""
+
         permisos = self._permisos_numericos(nodo, usuario)
         mascara = {"r": 4, "w": 2, "x": 1}
         if any(not (permisos & mascara[permiso]) for permiso in requerido):
@@ -113,6 +133,7 @@ class SistemaArchivos:
 
     def _ruta_nodo(self, objetivo: NodoArchivo) -> str:
         """Busca la ruta de una entidad; se usa solo para mensajes de error."""
+
         pila = [(self.raiz, "/")]
         while pila:
             nodo, ruta = pila.pop()
@@ -131,6 +152,8 @@ class SistemaArchivos:
         seguir_final: bool = True,
         enlaces_vistos: int = 0,
     ) -> tuple[NodoArchivo, str]:
+        """Recorre el árbol y devuelve el nodo y su ruta real."""
+
         ruta_normalizada = self._normalizar_ruta(ruta)
         if ruta_normalizada == "/":
             if usuario is not None:
@@ -183,6 +206,8 @@ class SistemaArchivos:
     def _obtener_padre(
         self, ruta: str, usuario: UsuarioSistema
     ) -> tuple[NodoArchivo, str, str]:
+        """Obtiene el directorio padre y el nombre final de una ruta."""
+
         ruta_normalizada = self._normalizar_ruta(ruta)
         if ruta_normalizada == "/":
             raise ErrorPermiso(
@@ -201,18 +226,23 @@ class SistemaArchivos:
     def _comprobar_directorio_accesible(
         self, nodo: NodoArchivo, usuario: UsuarioSistema
     ) -> None:
+        """Exige que el nodo sea un directorio con permiso de ejecución."""
+
         if nodo.tipo != "directorio":
             raise ErrorSistema("la ruta indicada no es un directorio.")
         self._comprobar_permiso(nodo, usuario, "x")
 
     def fs_acceder_directorio(self, ruta: str, nombre_usuario: str) -> str:
         """Valida que el usuario pueda entrar al directorio y devuelve su ruta."""
+
         usuario = self._usuario(nombre_usuario)
         nodo, ruta_real = self._resolver_nodo(ruta, usuario, True)
         self._comprobar_directorio_accesible(nodo, usuario)
         return ruta_real
 
     def fs_mkdir(self, ruta: str, nombre_usuario: str) -> None:
+        """Crea un directorio con modo ``755``."""
+
         usuario = self._usuario(nombre_usuario)
         padre, nombre, ruta_normalizada = self._obtener_padre(ruta, usuario)
         if nombre in padre.hijos:
@@ -228,6 +258,7 @@ class SistemaArchivos:
 
     def fs_crear_archivo(self, ruta: str, nombre_usuario: str) -> None:
         """Crea un archivo vacío; si existe, conserva su contenido (touch)."""
+
         usuario = self._usuario(nombre_usuario)
         try:
             nodo, _ = self._resolver_nodo(ruta, usuario, True)
@@ -251,6 +282,8 @@ class SistemaArchivos:
         )
 
     def _cantidad_bloques(self, contenido: str) -> int:
+        """Calcula los bloques necesarios según los bytes UTF-8 del contenido."""
+
         cantidad_bytes = len(contenido.encode("utf-8"))
         if cantidad_bytes == 0:
             return 0
@@ -264,6 +297,7 @@ class SistemaArchivos:
         agregar: bool = False,
     ) -> int:
         """Escribe o anexa contenido reservando bloques de forma atómica."""
+
         usuario = self._usuario(nombre_usuario)
         if not isinstance(contenido, str):
             raise ValueError("El contenido debe ser una cadena de texto.")
@@ -306,6 +340,8 @@ class SistemaArchivos:
         return len(contenido.encode("utf-8"))
 
     def fs_leer(self, ruta: str, nombre_usuario: str) -> str:
+        """Devuelve el contenido de un archivo si el usuario puede leerlo."""
+
         usuario = self._usuario(nombre_usuario)
         nodo, _ = self._resolver_nodo(ruta, usuario, True)
         if nodo.tipo != "archivo":
@@ -314,6 +350,8 @@ class SistemaArchivos:
         return nodo.contenido
 
     def fs_listar(self, ruta: str, nombre_usuario: str) -> list[str]:
+        """Lista los hijos ordenados de un directorio o el nombre de un nodo."""
+
         usuario = self._usuario(nombre_usuario)
         nodo, ruta_real = self._resolver_nodo(ruta, usuario, True)
         if nodo.tipo == "directorio":
@@ -335,6 +373,8 @@ class SistemaArchivos:
                 self._validar_permisos_eliminacion(hijo, usuario)
 
     def _liberar_subarbol(self, nodo: NodoArchivo) -> None:
+        """Libera recursivamente los bloques de un nodo y de sus descendientes."""
+
         if nodo.tipo == "directorio":
             for hijo in list(nodo.hijos.values()):
                 self._liberar_subarbol(hijo)
@@ -345,6 +385,8 @@ class SistemaArchivos:
     def fs_eliminar(
         self, ruta: str, nombre_usuario: str, recursivo: bool = False
     ) -> None:
+        """Elimina un nodo y libera sus bloques."""
+
         usuario = self._usuario(nombre_usuario)
         if not isinstance(recursivo, bool):
             raise ValueError("El parámetro 'recursivo' debe ser booleano.")
@@ -364,6 +406,8 @@ class SistemaArchivos:
         del padre.hijos[nombre]
 
     def fs_chmod(self, ruta: str, modo: str, nombre_usuario: str) -> None:
+        """Cambia el modo octal de un nodo."""
+
         usuario = self._usuario(nombre_usuario)
         if not isinstance(modo, str) or re.fullmatch(r"[0-7]{3}", modo) is None:
             raise ValueError(
@@ -380,6 +424,8 @@ class SistemaArchivos:
     def fs_enlace_simbolico(
         self, destino: str, ruta_enlace: str, nombre_usuario: str
     ) -> None:
+        """Crea un enlace simbólico que apunta a ``destino``."""
+
         usuario = self._usuario(nombre_usuario)
         if not isinstance(destino, str) or not destino:
             raise ValueError("El destino del enlace no puede estar vacío.")
@@ -396,6 +442,8 @@ class SistemaArchivos:
         )
 
     def fs_info(self, ruta: str) -> dict:
+        """Devuelve metadatos de una ruta sin seguir un enlace final."""
+
         nodo, _ = self._resolver_nodo(ruta, None, False)
         if nodo.tipo == "archivo":
             tamano = len(nodo.contenido.encode("utf-8"))
@@ -413,73 +461,105 @@ class SistemaArchivos:
         }
 
     def fs_estado_disco(self) -> dict:
+        """Devuelve totales, libres y huecos de bloques del sistema de archivos."""
+
         return self.asignador.estado()
 
     def politica_asignacion_archivos(self) -> str:
+        """Devuelve el nombre de la política de asignación utilizada."""
+
         return "Asignación indexada"
 
 
+# Fachada global usada por el kernel, la consola y las pruebas.
 _sistema = SistemaArchivos()
 
 
 def _configurar(bloques_totales: int, tam_bloque: int) -> None:
     """Configura y reinicia el sistema de archivos desde el kernel."""
+
     _sistema.configurar(bloques_totales, tam_bloque)
 
 
 def formatear_disco() -> None:
+    """Reinicia el árbol, los usuarios y los bloques del sistema global."""
+
     _sistema.formatear_disco()
 
 
 def crear_usuario(nombre: str, grupo: str = "usuarios") -> None:
+    """Registra un usuario en el sistema de archivos global."""
+
     _sistema.crear_usuario(nombre, grupo)
 
 
 def fs_mkdir(ruta: str, usuario: str) -> None:
+    """Crea un directorio en el sistema de archivos global."""
+
     _sistema.fs_mkdir(ruta, usuario)
 
 
 def fs_escribir(ruta: str, contenido: str, usuario: str, agregar: bool = False) -> int:
+    """Escribe o anexa contenido y devuelve los bytes escritos."""
+
     return _sistema.fs_escribir(ruta, contenido, usuario, agregar)
 
 
 def fs_leer(ruta: str, usuario: str) -> str:
+    """Lee el contenido de un archivo del sistema global."""
+
     return _sistema.fs_leer(ruta, usuario)
 
 
 def fs_listar(ruta: str, usuario: str) -> list[str]:
+    """Lista una ruta del sistema de archivos global."""
+
     return _sistema.fs_listar(ruta, usuario)
 
 
 def fs_eliminar(ruta: str, usuario: str, recursivo: bool = False) -> None:
+    """Elimina una ruta del sistema de archivos global."""
+
     _sistema.fs_eliminar(ruta, usuario, recursivo)
 
 
 def fs_chmod(ruta: str, modo: str, usuario: str) -> None:
+    """Cambia los permisos de una ruta del sistema global."""
+
     _sistema.fs_chmod(ruta, modo, usuario)
 
 
 def fs_enlace_simbolico(destino: str, ruta_enlace: str, usuario: str) -> None:
+    """Crea un enlace simbólico en el sistema de archivos global."""
+
     _sistema.fs_enlace_simbolico(destino, ruta_enlace, usuario)
 
 
 def fs_info(ruta: str) -> dict:
+    """Devuelve los metadatos de una ruta del sistema global."""
+
     return _sistema.fs_info(ruta)
 
 
 def fs_estado_disco() -> dict:
+    """Devuelve la contabilidad de bloques del sistema de archivos global."""
+
     return _sistema.fs_estado_disco()
 
 
 def politica_asignacion_archivos() -> str:
+    """Devuelve el nombre de la política de asignación de archivos."""
+
     return _sistema.politica_asignacion_archivos()
 
 
 def fs_crear_archivo(ruta: str, usuario: str) -> None:
-    """Operación auxiliar usada por el comando touch."""
+    """Operación auxiliar usada por el comando ``touch``."""
+
     _sistema.fs_crear_archivo(ruta, usuario)
 
 
 def fs_acceder_directorio(ruta: str, usuario: str) -> str:
-    """Operación auxiliar para validar el comando cd."""
+    """Operación auxiliar para validar y resolver el comando ``cd``."""
+
     return _sistema.fs_acceder_directorio(ruta, usuario)

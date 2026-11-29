@@ -22,6 +22,7 @@ class AsignacionIndexada:
         self._libres = list(range(bloques_totales))
 
     def asignar(self, cantidad: int) -> list[int]:
+        """Reserva los primeros bloques libres."""
 
         if isinstance(cantidad, bool) or not isinstance(cantidad, int) or cantidad < 0:
             raise ValueError("La cantidad de bloques solicitada no es válida.")

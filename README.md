@@ -1,28 +1,36 @@
 # NimbusDC — Simulador de Sistema Operativo (`minidc`)
 
-Implementación en Python 3.14 de un núcleo de sistema operativo simulado para **NimbusDC**, un mini centro de datos multiusuario que ejecuta cargas de trabajo heterogéneas bajo un modelo de simulación de tiempo discreto.
+Implementación en Python de un núcleo de sistema operativo simulado para **NimbusDC**, un mini centro de datos multiusuario que ejecuta cargas heterogéneas mediante simulación de tiempo discreto. Todo el estado (procesos, memoria, disco, archivos y sincronización) vive en memoria; no se crean archivos ni procesos reales del sistema anfitrión.
 
 **Asignatura:** Sistemas Operativos 1 (IS734) — Universidad Tecnológica de Pereira  
-**Realizado por:** Sebatian Peñuela, Víctor Rojas & Juan Jose Posada
----
+**Realizado por:** Sebastián Peñuela, Víctor Rojas & Juan José Posada
 
 ## Arquitectura
 
-El paquete `minidc` separa la interfaz pública del modelo interno y de las políticas de administración:
+El paquete `minidc` separa la fachada pública, las entidades del dominio y las políticas:
 
-1. **Módulos del sistema (`minidc/*.py`):** exponen las funciones requeridas para kernel, procesos, memoria, disco, archivos, sincronización y consola.
-2. **Entidades (`minidc/entidades/`):** representan procesos, marcos, páginas, espacios de direcciones, nodos del sistema de archivos y usuarios.
-3. **Políticas (`minidc/politicas/`):** encapsulan algoritmos como MLFQ, LRU y asignación indexada de bloques.
-4. **Pruebas (`tests/`):** contienen pruebas automatizadas de comportamiento por módulo.
-5. **Escenario de demostración (`examples/`):** proporciona una configuración lista para probar la consola sin tener que crear un JSON desde cero.
+1. **Módulos del sistema (`minidc/*.py`):** exponen las funciones usadas por el kernel, la consola y las pruebas.
+2. **Entidades (`minidc/entidades/`):** procesos, marcos, páginas, espacios de direcciones, nodos de archivo y usuarios.
+3. **Políticas (`minidc/politicas/`):** planificación MLFQ, reemplazo LRU y asignación indexada de bloques.
+4. **Pruebas (`tests/`):** suites por módulo, auditorías de caja negra y escenarios de integración.
+5. **Ejemplos (`examples/`):** escenarios JSON listos para cargar desde la consola.
 
-El kernel inicializa conjuntamente los subsistemas. En particular, `kernel.iniciar_sistema(config)` reinicia memoria, disco, sistema de archivos, procesos y sesiones de consola; esto evita que el estado de una ejecución contamine la siguiente.
+Los módulos mantienen instancias globales que el kernel reinicia de forma coordinada. `kernel.cargar_escenario(ruta)` valida el JSON, llama a `kernel.iniciar_sistema(config)` y después instala catálogo, usuarios, semáforos y llegadas. No se debe llamar a `iniciar_sistema()` después de cargar un escenario porque se perdería su contenido.
 
----
+### Políticas implementadas
+
+| Área | Implementación |
+| --- | --- |
+| Planificación de CPU | MLFQ de tres niveles: RR con quantum 4, RR con quantum 8 y FCFS, con envejecimiento y antiinanición. |
+| Memoria | Paginación con LRU por cuota de marcos y detección de hiperpaginación. |
+| Disco | SCAN (LOOK) bidireccional con tope de espera y caché LRU de bloques. |
+| Archivos | Árbol en memoria con permisos Unix y asignación indexada de bloques. |
+| Sincronización | Semáforos, mutex, liberación de recursos y detección iterativa de interbloqueos por grafo de espera. |
 
 ## Requisitos
 
-Instalar pytest:
+- Python 3.10 o superior (Recomendamos Python 3.14).
+- `pytest` para ejecutar las pruebas.
 
 ```bash
 python -m pip install pytest
@@ -30,66 +38,98 @@ python -m pip install pytest
 
 ## Iniciar la consola
 
-Desde la carpeta raíz del repositorio:
+Desde la raíz del repositorio:
 
 ```bash
 python -m minidc
 ```
 
-Por defecto se carga `examples/escenario_demo.json`, que crea los usuarios `cliente_a` y `cliente_b` y deja disponibles los programas `web`, `analitica` y `respaldo` para el comando `run`.
+Sin argumentos se carga `examples/escenario_demo.json`. Este escenario crea los usuarios `cliente_a` y `cliente_b` y deja disponibles los programas `web`, `analitica` y `respaldo` para el comando `run`.
 
-También se puede seleccionar otro escenario y un usuario inicial:
+También se puede seleccionar otro escenario y el usuario inicial:
 
 ```bash
 python -m minidc --escenario ruta/al/escenario.json
-python -m minidc --escenario ruta/al/escenario.json --usuario cliente_a
+python -m minidc --escenario examples/escenario_auditoria_carga_web.json --usuario webuser
 ```
 
-En la consola, `help` muestra los comandos disponibles y `exit` o `quit` cierra la sesión.
+El comando interactivo `help` muestra la ayuda y `exit` o `quit` cierran la sesión. `Ctrl+C` y el final de la entrada también cierran la consola mostrando el resumen final.
 
-## Pruebas y auditoría
+## Comandos de consola
 
-Instala `pytest` con el siguiente comando:
+| Grupo | Comandos |
+| --- | --- |
+| Archivos | `pwd`, `cd [RUTA]`, `ls [-l] [RUTA]`, `mkdir RUTA`, `touch ARCHIVO`, `cat ARCHIVO`, `echo TEXTO [> ARCHIVO \| >> ARCHIVO]`, `rm [-r] RUTA`, `chmod MODO_OCTAL RUTA`, `ln -s DESTINO ENLACE`, `tree [RUTA]` |
+| Procesos y kernel | `ps`, `run NOMBRE`, `kill PID`, `tick N`, `top` |
+| Recursos | `free`, `df`, `whoami` |
+| Sesión | `help`, `exit`, `quit` |
 
-```bash
-python -m pip install pytest
+`tick N` exige `N >= 1` en la consola. Los errores controlados se muestran con el prefijo `Error:`. No existen alias de Windows (`dir`, `cls`, `copy`, etc.) porque esos comandos no están implementados en `consola.py`.
+
+## Escenarios JSON
+
+Un escenario contiene una configuración obligatoria y secciones opcionales:
+
+```json
+{
+  "config": {
+    "num_cpus": 2,
+    "marcos_fisicos": 16,
+    "tam_pagina": 256,
+    "bloques_disco": 200,
+    "tam_bloque": 512,
+    "cache_bloques": 8
+  },
+  "usuarios": ["cliente_a"],
+  "semaforos": {"recurso": 1},
+  "catalogo": {
+    "web": {
+      "memoria_bytes": 1024,
+      "cuota_marcos": 3,
+      "prioridad": 1,
+      "programa": [["CPU", 2], ["MEM", 0], ["ES", 5], ["CPU", 1]]
+    }
+  },
+  "llegadas": [
+    {"tick": 10, "programa": "web", "usuario": "cliente_a"}
+  ]
+}
 ```
 
-Ejecutar únicamente las pruebas añadidas para la auditoría:
+Las instrucciones admitidas por los programas son `CPU`, `MEM`, `ES`, `WAIT` y `SIGNAL`. Las llegadas de tick `0` se crean al cargar el escenario; las futuras se crean al alcanzar su tick. La simulación avanza únicamente con `tick N` o mediante `kernel.ejecutar_ticks()`.
+
+## Pruebas
+
+Ejecutar toda la suite:
 
 ```bash
+python -m pytest
+```
+
+La suite actual contiene **215 casos** y no requiere configuración adicional de pytest. También se pueden ejecutar por grupos:
+
+```bash
+# Auditorías
 python -m pytest tests -k auditoria -v
-```
 
-Ejecutar unicamente pruebas unitarias de los modulos del proyecto:
-
-```bash
+# Escenarios de módulos e integración
 python -m pytest tests/scenarios -v
+
+# Suites originales por módulo
+python -m pytest tests/archivos_test.py tests/consola_test.py tests/disco_test.py \
+  tests/kernel_test.py tests/memoria_test.py tests/procesos_test.py -v
 ```
 
-Ejecutar todo, incluyendo auditoría y pruebas previas:
-
-```bash
-python -m pytest -v
-```
-
-Los escenarios JSON preparados para la auditoría están en `examples/` y se pueden cargar desde la consola con:
-
-```bash
-python -m minidc --escenario examples/escenario_auditoria_carga_web.json
-python -m minidc --escenario examples/escenario_auditoria_web_integracion.json
-```
-
----
+`tests/sincronizacion_test.py` existe pero está vacío; la sincronización se cubre en las auditorías y en `tests/scenarios/test_synchronization.py`.
 
 ## Estructura del repositorio
 
 ```text
-ProyectoOS/
-├── .venv/
+proyectoOS/
 ├── docs/
 │   ├── Diagrama_de_NimbusDC.md
-│   └── Informe.pdf
+│   ├── Informe.pdf
+│   └── arquitectura_y_pruebas.md
 ├── examples/
 │   ├── escenario_auditoria_carga_web.json
 │   ├── escenario_auditoria_web_integracion.json
@@ -143,3 +183,8 @@ ProyectoOS/
 ├── .gitignore
 └── README.md
 ```
+
+## Documentación adicional
+
+- [`docs/Diagrama_de_NimbusDC.md`](docs/Diagrama_de_NimbusDC.md): capas, módulos y flujo de ejecución.
+- [`docs/Informe.pdf`](docs/Informe.pdf): informe de la implementación interna de cada módulo y cobertura de las pruebas.
